@@ -54,6 +54,7 @@ export interface IndexQuote {
   fno_enabled?: boolean;
   constituents_slug?: string | null;
   source?: "kotak" | "yahoo" | "cache" | null;
+  as_of?: string | null;
   live_required?: boolean;
   delayed_blocked?: boolean;
   reason?: string | null;

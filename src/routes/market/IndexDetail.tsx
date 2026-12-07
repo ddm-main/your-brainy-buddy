@@ -242,7 +242,7 @@ export default function IndexDetail() {
               <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
                 {candlesData?.provider && (
                   <Chip tone={candlesData.provider === "kotak_neo" ? "ok" : "accent"}>
-                    {candlesData.provider === "kotak_neo" ? "kotak" : "yahoo"}
+                    {{ kotak_neo: "Kotak Neo", yahoo: "Yahoo Finance", cache: "Stored candles", quote: "Quote-derived", quote_delayed: "Delayed quote", none: "Unavailable" }[candlesData.provider]}
                   </Chip>
                 )}
                 <Btn size="sm" onClick={() => nav("/market")}><ArrowLeft size={11} style={{ marginRight: 4 }} /> back</Btn>
@@ -281,8 +281,9 @@ export default function IndexDetail() {
                     candles={candles} fill chartType={chartType}
                     studies={effectiveStudies}
                     intraday={isIntraday(tf)}
-                    livePrice={quote?.price ?? null}
-                    liveVolume={(quote as any)?.volume ?? null}
+                    livePrice={restQuote?.source === "kotak" ? restQuote.price : null}
+                    liveAsOf={restQuote?.source === "kotak" ? restQuote.as_of : null}
+                    marketSessionOpen={candlesData?.market_session === "open"}
                     onToggleStudy={toggleStudy}
                     onEditStudy={setEditingId}
                     onRemoveStudy={removeStudy}

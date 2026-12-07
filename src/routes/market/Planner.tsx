@@ -6,6 +6,7 @@ import { Btn, Chip, inputStyle, labelStyle } from "@/components/hud/HudControls"
 import { fmtNum, fmtPct } from "@/components/hud/DataTable";
 import { computePlan, loadPlannerDefaults, savePlannerDefaults } from "@/lib/market/planner";
 import { useQuotes } from "@/lib/market/hooks";
+import { PaperJournal, PaperReplay } from "@/components/market/PaperReplay";
 import { SymbolSearchInput } from "@/components/market/SymbolSearchInput";
 
 export default function Planner() {
@@ -30,14 +31,16 @@ export default function Planner() {
     savePlannerDefaults({ portfolioSize, riskPct, brokerageBps, slippageBps });
   }, [portfolioSize, riskPct, brokerageBps, slippageBps]);
 
-  const plan = useMemo(
-    () => computePlan({
+  const input = useMemo(
+    () => ({
       portfolioSize, riskPct, entry, stopLoss,
       targets: [t1, t2, t3].filter((t) => t > 0),
       side, brokerageBps, slippageBps,
     }),
     [portfolioSize, riskPct, entry, stopLoss, t1, t2, t3, side, brokerageBps, slippageBps],
   );
+
+  const plan = useMemo(() => computePlan(input), [input]);
 
   const useLtp = () => { if (ltp) setEntry(Number(ltp.toFixed(2))); };
   const suggestSL = () => {
@@ -56,7 +59,7 @@ export default function Planner() {
   };
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "minmax(320px, 380px) 1fr", gap: 12, minHeight: 0 }}>
+    <div className="market-planner-with-replay">
       <HudPanel flow title="Trade Setup" index="MK.PLN.1">
         <Field label="Symbol (optional, to pull LTP)">
           <div style={{ display: "flex", gap: 6 }}>
@@ -84,12 +87,12 @@ export default function Planner() {
               style={inputStyle} />
           </Field>
           <Field label="Entry (₹)">
-            <input type="number" step="0.05" value={entry || ""} onChange={(e) => setEntry(+e.target.value)}
+            <input aria-label="Entry price" type="number" step="0.05" value={entry || ""} onChange={(e) => setEntry(+e.target.value)}
               style={inputStyle} />
           </Field>
           <Field label="Stop-loss (₹)">
             <div style={{ display: "flex", gap: 4 }}>
-              <input type="number" step="0.05" value={stopLoss || ""} onChange={(e) => setStopLoss(+e.target.value)}
+              <input aria-label="Stop-loss price" type="number" step="0.05" value={stopLoss || ""} onChange={(e) => setStopLoss(+e.target.value)}
                 style={{ ...inputStyle, flex: 1 }} />
               <Btn size="sm" onClick={suggestSL}>2%</Btn>
             </div>
@@ -97,7 +100,7 @@ export default function Planner() {
         </div>
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr auto", gap: 8, alignItems: "end" }}>
-          <Field label="Target 1"><input type="number" step="0.05" value={t1 || ""} onChange={(e) => setT1(+e.target.value)} style={inputStyle} /></Field>
+          <Field label="Target 1"><input aria-label="Target 1" type="number" step="0.05" value={t1 || ""} onChange={(e) => setT1(+e.target.value)} style={inputStyle} /></Field>
           <Field label="Target 2"><input type="number" step="0.05" value={t2 || ""} onChange={(e) => setT2(+e.target.value)} style={inputStyle} /></Field>
           <Field label="Target 3"><input type="number" step="0.05" value={t3 || ""} onChange={(e) => setT3(+e.target.value)} style={inputStyle} /></Field>
           <Btn size="sm" onClick={suggestTargets}>1R/2R/3R</Btn>
@@ -162,6 +165,10 @@ export default function Planner() {
             </table>
           )}
         </HudPanel>
+      </div>
+      <div className="market-planner-replay">
+        <PaperReplay key={sym} symbol={sym} input={input} />
+        <PaperJournal />
       </div>
     </div>
   );

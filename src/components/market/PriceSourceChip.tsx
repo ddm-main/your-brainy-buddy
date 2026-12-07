@@ -38,7 +38,7 @@ export function PriceSourceChip({ compact = false, stale = false, dotOnly = fals
     : relayAlive
     ? { label: `push · ${broker}`, tone: "var(--ok)" }
     : connected
-    ? { label: `live · ${broker}`, tone: "var(--accent-soft)" }
+    ? { label: "waiting for ticks", tone: "var(--accent-soft)" }
     : { label: "rest", tone: "var(--text-dim)" };
 
   const title = stale

@@ -103,13 +103,18 @@ Deno.serve(async (req) => {
         if (existing?.status === "ambiguous") {
           return errorResponse(req, "The last attempt under this order ticket hit a session error mid-request and it's unknown whether the broker received it. Check Orders/Trades to confirm before placing a fresh order.", 409);
         }
-        // status === "failed": the prior attempt never reached the broker
-        // (or was cleanly rejected before placement); legitimate to retry
-        // under the same key. Re-claim it.
-        if (existing) {
-          await svc.from("market_order_intents").update({ status: "pending", error: null }).eq("id", existing.id);
-          intentId = existing.id;
+        if (existing?.status !== "failed") {
+          return errorResponse(req, "Could not verify the previous order intent. Check Orders before trying again.", 409);
         }
+        // Compare-and-set. A second retry that read the same failed intent
+        // must prove it acquired the claim before contacting the broker.
+        const { data: claim, error: claimError } = await svc.from("market_order_intents")
+          .update({ status: "pending", error: null }).eq("id", existing.id).eq("status", "failed")
+          .select("id").maybeSingle();
+        if (claimError || !claim) {
+          return errorResponse(req, "Could not claim this order intent. Check Orders before resubmitting.", 409);
+        }
+        intentId = claim.id;
       } else {
         return errorResponse(req, "Could not record order intent — try again.", 502);
       }
@@ -126,6 +131,7 @@ Deno.serve(async (req) => {
     return errorResponse(req, message, status);
   };
 
+  let brokerSubmissionStarted = false;
   try {
     const { provider } = await getActiveProvider(svc, auth.userId);
     if (!BROKER_PROVIDERS.includes(provider.name)) {
@@ -169,6 +175,7 @@ Deno.serve(async (req) => {
       }
     }
 
+    brokerSubmissionStarted = true;
     const result = await provider.placeOrder({
       symbol: input.symbol,
       exchange: input.exchange,
@@ -182,15 +189,17 @@ Deno.serve(async (req) => {
       disclosedQuantity: input.disclosedQuantity,
       amo: input.amo,
     });
+    if (!result.orderId) throw new Error("Broker acknowledgement lacked an order ID.");
     if (intentId) {
-      await svc.from("market_order_intents")
+      const { error } = await svc.from("market_order_intents")
         .update({ status: "placed", broker_order_id: result.orderId, broker_status: result.status })
         .eq("id", intentId);
+      if (error) throw new Error("Broker acknowledged the order, but its intent could not be updated.");
     }
     return jsonResponse(req, { ok: true, order_id: result.orderId, status: result.status });
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
-    if (e instanceof KotakAmbiguousOrderError) {
+    if (brokerSubmissionStarted || e instanceof KotakAmbiguousOrderError) {
       if (intentId) await svc.from("market_order_intents").update({ status: "ambiguous", error: message }).eq("id", intentId);
       // Return HTTP 200 with an `ok: false` structured payload. A non-2xx
       // status here would be flagged by the platform runtime tracker as an
@@ -199,10 +208,10 @@ Deno.serve(async (req) => {
       // nature is encoded in the body; the client checks `ok` explicitly.
       return jsonResponse(req, {
         ok: false,
-        error: "Order status unknown after Kotak returned an auth response on the order endpoint. Verify Orders and Trades before placing another order; reconnect only if broker books fail to load.",
+        error: "Order status is unknown after submission began. Check the broker’s Orders and Trades before placing another order.",
         code: "KOTAK_ORDER_STATUS_UNKNOWN",
         session_expired: false,
-        auth_uncertain: true,
+        auth_uncertain: e instanceof KotakAmbiguousOrderError,
         retryable: false,
         verification_required: true,
       }, 200);

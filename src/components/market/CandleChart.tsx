@@ -247,11 +247,13 @@ export function CandleChart({
   intraday = false,
   livePrice = null,
   liveVolume = null,
+  liveAsOf = null,
   settings,
   onToggleStudy,
   onEditStudy,
   onRemoveStudy,
   source,
+  marketSessionOpen,
   visibleBars = null,
   viewportKey,
   paneResetToken = 0,
@@ -271,6 +273,7 @@ export function CandleChart({
   livePrice?: number | null;
   /** Live cumulative session volume for the current bar (updates the volume pane). */
   liveVolume?: number | null;
+  liveAsOf?: string | null;
   /** Display toggles (grid/log/priceLine/sessionBreaks). */
   settings?: CandleChartSettings;
   onToggleStudy?: (id: string) => void;
@@ -278,6 +281,7 @@ export function CandleChart({
   onRemoveStudy?: (id: string) => void;
   /** Primary data provider that served the candles. */
   source?: "kotak_neo" | "yahoo" | "cache" | "quote" | "quote_delayed" | "none" | null;
+  marketSessionOpen?: boolean;
   /** Initial visible window in bars (newest-first). `null` fits the whole
    * series. The full series stays loaded either way — this only sets the
    * viewport, so scrolling left still reveals the older history. */
@@ -1165,18 +1169,18 @@ export function CandleChart({
     paneSigRef.current = paneSig;
     if (subCount > 0) {
       const chartH = fill ? (el.clientHeight || height) : height;
+      const budget = Math.floor(chartH * (subCount === 1 ? 0.28 : 0.45));
       const saved = paneHeightsRef.current;
       const usable =
         saved && saved.sig === paneSig && saved.heights.length === subCount &&
         saved.heights.every((h) => h >= 40) &&
-        saved.heights.reduce((a, b) => a + b, 0) <= chartH * 0.85
+        saved.heights.reduce((a, b) => a + b, 0) <= budget
           ? saved.heights
           : null;
       if (usable) {
         for (let i = 1; i < panes.length; i++) panes[i].setHeight(usable[i - 1]);
       } else {
-        const budget = Math.max(180, Math.floor(chartH * 0.55));
-        const per = Math.max(90, Math.min(180, Math.floor(budget / subCount)));
+        const per = Math.max(30, Math.min(180, Math.floor(budget / subCount)));
         for (let i = 1; i < panes.length; i++) panes[i].setHeight(per);
         paneHeightsRef.current = { sig: paneSig, heights: new Array(subCount).fill(per) };
       }
@@ -1370,23 +1374,26 @@ export function CandleChart({
     // on a holiday or after close used to roll brand-new bars stamped "now",
     // which put a phantom (e.g. "02 Aug") label on the axis and a flat
     // O=H=L=C / zero-volume candle in the header.
-    if (!marketOpen) return;
+    if (!marketOpen || marketSessionOpen === false || !liveAsOf) return;
     if (livePrice == null && liveVolume == null) return;
+    const eventTime = Math.floor(Date.parse(liveAsOf) / 1000);
+    if (!Number.isFinite(eventTime)) return;
 
     const close = livePrice != null && Number.isFinite(livePrice) ? livePrice : base.close;
-    const nowSec = Math.floor(Date.now() / 1000);
     const gap = medianGapRef.current;
     const baseTime = typeof base.rawTime === "number" ? base.rawTime : 0;
-    // Bar-boundary roll: if wall-clock has crossed one full `gap` past the
-    // current bar's open time, emit a fresh bar (open=prev close) instead of
-    // stretching a monster bar. Guards: only for intraday (gap < 1 day) and
-    // when we actually have a numeric base time.
-    if (gap > 0 && gap < 86_400 && baseTime > 0 && nowSec >= baseTime + gap && livePrice != null) {
-      const newTime = baseTime + Math.floor((nowSec - baseTime) / gap) * gap;
+    const sessionOf = (time: number) => Math.floor((time + IST_OFFSET_SEC) / 86_400);
+    if (baseTime ? eventTime < baseTime || sessionOf(eventTime) !== sessionOf(baseTime)
+      : new Date((eventTime + IST_OFFSET_SEC) * 1000).toISOString().slice(0, 10) !== base.rawTime) return;
+    // An event can update its own candle or start the next one. Leave gaps
+    // to historical data, and use the first observed print as the provisional open.
+    if (intraday && gap > 0 && gap < 86_400 && baseTime && eventTime >= baseTime + gap) {
+      if (eventTime >= baseTime + 2 * gap || livePrice == null) return;
+      const newTime = baseTime + gap;
       const fresh = {
         seriesTime: newTime as UTCTimestamp,
         rawTime: newTime,
-        open: base.close, high: Math.max(base.close, close), low: Math.min(base.close, close),
+        open: close, high: close, low: close,
         close, volume: 0,
       };
       liveBarRef.current = fresh;
@@ -1473,7 +1480,7 @@ export function CandleChart({
     // legend fell back to the EOD `candles[last]`, showing e.g. 1683.90
     // while the Quote panel showed the live 1720.30.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [livePrice, liveVolume, candles, marketOpen]);
+  }, [livePrice, liveVolume, liveAsOf, candles, intraday, marketOpen, marketSessionOpen]);
 
 
   // ---- legend rows (value at crosshair, else last bar) ----

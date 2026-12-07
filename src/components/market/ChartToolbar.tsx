@@ -98,7 +98,7 @@ export function ChartToolbar({
           <button
             key={t.key}
             type="button"
-            aria-label={`Timeframe ${t.label}`}
+            aria-label={`Timeframe ${t.name}`}
             aria-pressed={tf === t.key}
             className={`mk-tf-btn ${tf === t.key ? "is-on" : ""}`}
             onClick={() => onTf(t.key)}

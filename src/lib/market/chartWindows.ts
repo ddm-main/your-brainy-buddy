@@ -6,13 +6,13 @@
 // everything via tvInterval(). 1W/1M are resampled from the stored daily
 // series by market-candles.
 export const TIMEFRAMES = [
-  { key: "1m", label: "1m", intraday: true },
-  { key: "5m", label: "5m", intraday: true },
-  { key: "15m", label: "15m", intraday: true },
-  { key: "1h", label: "1h", intraday: true },
-  { key: "1D", label: "1D", intraday: false },
-  { key: "1W", label: "1W", intraday: false },
-  { key: "1M", label: "1M", intraday: false },
+  { key: "1m", label: "1m", name: "1 minute", intraday: true },
+  { key: "5m", label: "5m", name: "5 minutes", intraday: true },
+  { key: "15m", label: "15m", name: "15 minutes", intraday: true },
+  { key: "1h", label: "1h", name: "1 hour", intraday: true },
+  { key: "1D", label: "1D", name: "1 day", intraday: false },
+  { key: "1W", label: "1W", name: "1 week", intraday: false },
+  { key: "1M", label: "1M", name: "1 month", intraday: false },
 ] as const;
 
 // Viewport ranges for non-intraday charts. These only move the visible

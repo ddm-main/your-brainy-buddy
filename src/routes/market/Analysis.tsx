@@ -586,8 +586,7 @@ export default function Analysis() {
   const ltp = (!staleLive && quote?.ltp) || score?.close || null;
   const chgPct = (!staleLive ? quote?.change_pct : null) ?? score?.change_pct ?? null;
   const dayChange = getTrustedDayChange(quote);
-  const liveChartPrice = !staleLive ? (quote?.ltp ?? null) : null;
-  const liveChartVolume = !staleLive ? ((quote as any)?.volume ?? null) : null;
+  const chartQuote = restQuote?.source === "kotak" && restQuote.stale !== true ? restQuote : null;
   const quoteAsOf = !staleLive ? quote?.as_of ?? null : null;
   // A1 provenance: a live tick shows the clock, a settled close says so without
   // a date, and only a genuinely old quote is stamped with one. Date-only
@@ -707,8 +706,10 @@ export default function Analysis() {
                   chartType={chartType}
                   studies={studies}
                   intraday={isIntraday(tf)}
-                  livePrice={liveChartPrice}
-                  liveVolume={liveChartVolume}
+                  livePrice={chartQuote?.ltp}
+                  liveVolume={chartQuote?.volume}
+                  liveAsOf={chartQuote?.as_of}
+                  marketSessionOpen={candleData.market_session === "open"}
                   settings={settings}
                   onToggleStudy={toggleStudy}
                   onEditStudy={setEditingId}
